@@ -126,9 +126,11 @@ const navItems = [
       }
     }
 
-    // Attach listener to any open buttons
-    document.querySelectorAll('.btn-open-sidebar').forEach((btn) => {
-      btn.addEventListener('click', openSidebar);
+    // Attach listener to any open buttons (use delegation since header is rendered after sidebar)
+    document.addEventListener('click', (e) => {
+      if (e.target instanceof Element && e.target.closest('.btn-open-sidebar')) {
+        openSidebar();
+      }
     });
 
     closeBtn?.addEventListener('click', closeSidebar);
