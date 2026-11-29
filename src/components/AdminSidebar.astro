@@ -105,32 +105,30 @@ const navItems = [
 
 <!-- Client Script for Responsive Mobile Drawer -->
 <script is:inline>
-  (() => {
+  document.addEventListener('DOMContentLoaded', () => {
     const sidebar = document.getElementById('adminSidebar');
     const backdrop = document.getElementById('adminSidebarBackdrop');
     const closeBtn = document.getElementById('adminSidebarCloseBtn');
+    const openBtns = document.querySelectorAll('.btn-open-sidebar');
 
     function openSidebar() {
-      if (sidebar && backdrop) {
-        sidebar.classList.remove('-translate-x-full');
-        backdrop.classList.remove('hidden');
-        document.body.classList.add('overflow-hidden', 'lg:overflow-auto');
-      }
+      if (!sidebar || !backdrop) return;
+      sidebar.classList.remove('-translate-x-full');
+      sidebar.classList.add('translate-x-0');
+      backdrop.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden', 'lg:overflow-auto');
     }
 
     function closeSidebar() {
-      if (sidebar && backdrop) {
-        sidebar.classList.add('-translate-x-full');
-        backdrop.classList.add('hidden');
-        document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
-      }
+      if (!sidebar || !backdrop) return;
+      sidebar.classList.remove('translate-x-0');
+      sidebar.classList.add('-translate-x-full');
+      backdrop.classList.add('hidden');
+      document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
     }
 
-    // Attach listener to any open buttons (use delegation since header is rendered after sidebar)
-    document.addEventListener('click', (e) => {
-      if (e.target instanceof Element && e.target.closest('.btn-open-sidebar')) {
-        openSidebar();
-      }
+    openBtns.forEach((btn) => {
+      btn.addEventListener('click', openSidebar);
     });
 
     closeBtn?.addEventListener('click', closeSidebar);
@@ -140,5 +138,5 @@ const navItems = [
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeSidebar();
     });
-  })();
+  });
 </script>
