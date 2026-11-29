@@ -104,51 +104,67 @@ const navItems = [
 </aside>
 
 <!-- Client Script for Responsive Mobile Drawer -->
-<script is:inline>
-  (function () {
-    var sidebar = document.getElementById('adminSidebar');
-    var backdrop = document.getElementById('adminSidebarBackdrop');
-    var closeBtn = document.getElementById('adminSidebarCloseBtn');
+<script>
+  // Script ini di-bundle Astro sebagai type="module" → otomatis defer,
+  // dijamin jalan setelah seluruh DOM termasuk <header> selesai dimuat.
+  const sidebar = document.getElementById('adminSidebar') as HTMLElement | null;
+  const backdrop = document.getElementById('adminSidebarBackdrop') as HTMLElement | null;
 
-    function openSidebar() {
-      if (!sidebar || !backdrop) return;
-      // Gunakan inline style agar tidak bergantung pada Tailwind JIT purge
-      sidebar.style.transform = 'translateX(0)';
-      backdrop.style.display = 'block';
-      backdrop.style.opacity = '1';
-      backdrop.removeAttribute('hidden');
-      backdrop.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
+  function openSidebar() {
+    if (!sidebar || !backdrop) return;
+    sidebar.style.transform   = 'translateX(0px)';
+    backdrop.style.display    = 'block';
+    backdrop.style.opacity    = '1';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeSidebar() {
+    if (!sidebar || !backdrop) return;
+    sidebar.style.transform   = 'translateX(-100%)';
+    backdrop.style.display    = 'none';
+    backdrop.style.opacity    = '0';
+    document.body.style.overflow = '';
+  }
+
+  // Event delegation — satu listener menangani semua tombol di manapun di DOM
+  document.addEventListener('click', (e: Event) => {
+    const target = e.target as HTMLElement;
+    if (!target) return;
+
+    // Tombol buka: kelas .btn-open-sidebar
+    if (target.closest('.btn-open-sidebar')) {
+      openSidebar();
+      return;
     }
 
-    function closeSidebar() {
-      if (!sidebar || !backdrop) return;
-      sidebar.style.transform = 'translateX(-100%)';
-      backdrop.style.display = 'none';
-      backdrop.classList.add('hidden');
+    // Overlay backdrop diklik → tutup
+    if (target.id === 'adminSidebarBackdrop') {
+      closeSidebar();
+      return;
+    }
+
+    // Tombol close di dalam sidebar
+    if (target.closest('#adminSidebarCloseBtn')) {
+      closeSidebar();
+      return;
+    }
+  });
+
+  // Tutup dengan Escape
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeSidebar();
+  });
+
+  // Tutup sidebar saat berpindah ke ukuran desktop
+  window.addEventListener('resize', () => {
+    if (window.innerWidth >= 1024) {
+      // Di desktop: hapus inline style, biarkan Tailwind class lg:translate-x-0 bekerja
+      if (sidebar) sidebar.style.transform = '';
+      if (backdrop) {
+        backdrop.style.display = 'none';
+        backdrop.style.opacity = '0';
+      }
       document.body.style.overflow = '';
     }
-
-    // Event delegation di document — berjalan bahkan jika header dirender setelah sidebar
-    document.addEventListener('click', function (e) {
-      var target = e.target;
-      if (target && target.closest && target.closest('.btn-open-sidebar')) {
-        openSidebar();
-        return;
-      }
-      if (target === backdrop) {
-        closeSidebar();
-        return;
-      }
-      if (target && target.closest && target.closest('#adminSidebarCloseBtn')) {
-        closeSidebar();
-        return;
-      }
-    });
-
-    // Tutup dengan tombol Escape
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeSidebar();
-    });
-  })();
+  });
 </script>
