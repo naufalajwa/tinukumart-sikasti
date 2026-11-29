@@ -105,38 +105,50 @@ const navItems = [
 
 <!-- Client Script for Responsive Mobile Drawer -->
 <script is:inline>
-  document.addEventListener('DOMContentLoaded', () => {
-    const sidebar = document.getElementById('adminSidebar');
-    const backdrop = document.getElementById('adminSidebarBackdrop');
-    const closeBtn = document.getElementById('adminSidebarCloseBtn');
-    const openBtns = document.querySelectorAll('.btn-open-sidebar');
+  (function () {
+    var sidebar = document.getElementById('adminSidebar');
+    var backdrop = document.getElementById('adminSidebarBackdrop');
+    var closeBtn = document.getElementById('adminSidebarCloseBtn');
 
     function openSidebar() {
       if (!sidebar || !backdrop) return;
-      sidebar.classList.remove('-translate-x-full');
-      sidebar.classList.add('translate-x-0');
+      // Gunakan inline style agar tidak bergantung pada Tailwind JIT purge
+      sidebar.style.transform = 'translateX(0)';
+      backdrop.style.display = 'block';
+      backdrop.style.opacity = '1';
+      backdrop.removeAttribute('hidden');
       backdrop.classList.remove('hidden');
-      document.body.classList.add('overflow-hidden', 'lg:overflow-auto');
+      document.body.style.overflow = 'hidden';
     }
 
     function closeSidebar() {
       if (!sidebar || !backdrop) return;
-      sidebar.classList.remove('translate-x-0');
-      sidebar.classList.add('-translate-x-full');
+      sidebar.style.transform = 'translateX(-100%)';
+      backdrop.style.display = 'none';
       backdrop.classList.add('hidden');
-      document.body.classList.remove('overflow-hidden', 'lg:overflow-auto');
+      document.body.style.overflow = '';
     }
 
-    openBtns.forEach((btn) => {
-      btn.addEventListener('click', openSidebar);
+    // Event delegation di document — berjalan bahkan jika header dirender setelah sidebar
+    document.addEventListener('click', function (e) {
+      var target = e.target;
+      if (target && target.closest && target.closest('.btn-open-sidebar')) {
+        openSidebar();
+        return;
+      }
+      if (target === backdrop) {
+        closeSidebar();
+        return;
+      }
+      if (target && target.closest && target.closest('#adminSidebarCloseBtn')) {
+        closeSidebar();
+        return;
+      }
     });
 
-    closeBtn?.addEventListener('click', closeSidebar);
-    backdrop?.addEventListener('click', closeSidebar);
-
-    // Close on Escape key
-    document.addEventListener('keydown', (e) => {
+    // Tutup dengan tombol Escape
+    document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') closeSidebar();
     });
-  });
+  })();
 </script>
