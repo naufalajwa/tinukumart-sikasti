@@ -2,7 +2,7 @@
 import Layout from '@/layouts/Layout.astro';
 import AdminSidebar from '@/components/AdminSidebar.astro';
 import { createDb } from '@db/index';
-import { users } from '@db/schema';
+import { users, shifts, shiftPenjaga } from '@db/schema';
 import { eq, desc } from 'drizzle-orm';
 
 // 1. Verifikasi Session Admin
@@ -54,6 +54,8 @@ if (Astro.request.method === 'POST' && dbBinding) {
 
 // 3. Query Database
 let attendantsList: Array<typeof users.$inferSelect> = [];
+let activeShift: typeof shifts.$inferSelect | null = null;
+let activeShiftAttendants: Array<{ id: number; nama: string }> = [];
 
 if (dbBinding) {
   const db = createDb(dbBinding);
@@ -62,6 +64,22 @@ if (dbBinding) {
     .from(users)
     .where(eq(users.role, 'kasir'))
     .orderBy(desc(users.id));
+
+  const [openShift] = await db
+    .select()
+    .from(shifts)
+    .where(eq(shifts.status, 'OPEN'))
+    .orderBy(desc(shifts.id))
+    .limit(1);
+
+  if (openShift) {
+    activeShift = openShift;
+    activeShiftAttendants = await db
+      .select({ id: users.id, nama: users.nama })
+      .from(shiftPenjaga)
+      .innerJoin(users, eq(shiftPenjaga.user_id, users.id))
+      .where(eq(shiftPenjaga.shift_id, openShift.id));
+  }
 }
 ---
 
@@ -146,14 +164,31 @@ if (dbBinding) {
             </div>
           </div>
 
-          <div class="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs flex items-center justify-between">
-            <div>
-              <span class="font-label-action text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Metode Autentikasi</span>
-              <span class="font-currency-display text-2xl font-extrabold text-on-surface mt-1 block">4-Digit PIN</span>
-              <span class="font-body-sm text-[11px] text-on-surface-variant">Login cepat layar sentuh POS</span>
+          <div class="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <span class="font-label-action text-xs font-bold text-on-surface-variant uppercase tracking-wider block">
+                Status Shift {activeShift ? `(Shift #${activeShift.shift_ke})` : ''}
+              </span>
+              {activeShift && activeShiftAttendants.length > 0 ? (
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                  {activeShiftAttendants.map((a) => (
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-green-100 text-green-800 text-xs font-bold">
+                      <span class="w-1.5 h-1.5 rounded-full bg-green-600 animate-pulse"></span>
+                      {a.nama}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span class="font-currency-display text-lg font-extrabold text-outline mt-1 block">
+                  {activeShift ? 'Aktif (Tanpa Kru)' : 'Belum Ada Shift Aktif'}
+                </span>
+              )}
+              <span class="font-body-sm text-[11px] text-on-surface-variant mt-1 block">
+                {activeShift ? `Shift aktif tanggal ${activeShift.tanggal}` : 'Menunggu kasir membuka shift'}
+              </span>
             </div>
-            <div class="w-11 h-11 rounded-xl bg-surface-container text-on-surface flex items-center justify-center">
-              <span class="material-symbols-outlined text-[24px]">dialpad</span>
+            <div class="w-11 h-11 rounded-xl bg-primary-fixed text-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[24px]">badge</span>
             </div>
           </div>
 
