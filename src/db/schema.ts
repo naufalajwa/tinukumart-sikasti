@@ -26,6 +26,7 @@ export const produk = sqliteTable('produk', {
   nama_penitip: text('nama_penitip'),
   no_hp_penitip: text('no_hp_penitip'),
   foto_url: text('foto_url'),
+  image_url: text('image_url'),
 });
 
 // ==========================================

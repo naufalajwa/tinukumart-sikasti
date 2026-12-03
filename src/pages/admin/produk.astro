@@ -31,6 +31,7 @@ if (Astro.request.method === 'POST' && dbBinding) {
       const hargaModal = parseInt(String(formData.get('harga_modal') || '0'), 10);
       const namaPenitip = String(formData.get('nama_penitip') || '').trim() || null;
       const noHpPenitip = String(formData.get('no_hp_penitip') || '').trim() || null;
+      const imageUrl = String(formData.get('image_url') || '').trim() || null;
       const fotoUrl = String(formData.get('foto_url') || '').trim() || null;
 
       if (!nama || hargaJual <= 0) {
@@ -45,6 +46,7 @@ if (Astro.request.method === 'POST' && dbBinding) {
           nama_penitip: namaPenitip,
           no_hp_penitip: noHpPenitip,
           foto_url: fotoUrl,
+          image_url: imageUrl,
         });
         notificationMessage = `Produk "${nama}" berhasil ditambahkan.`;
       }
@@ -56,6 +58,7 @@ if (Astro.request.method === 'POST' && dbBinding) {
       const hargaModal = parseInt(String(formData.get('harga_modal') || '0'), 10);
       const namaPenitip = String(formData.get('nama_penitip') || '').trim() || null;
       const noHpPenitip = String(formData.get('no_hp_penitip') || '').trim() || null;
+      const imageUrl = String(formData.get('image_url') || '').trim() || null;
       const fotoUrl = String(formData.get('foto_url') || '').trim() || null;
 
       if (!id || !nama || hargaJual <= 0) {
@@ -71,6 +74,7 @@ if (Astro.request.method === 'POST' && dbBinding) {
             nama_penitip: namaPenitip,
             no_hp_penitip: noHpPenitip,
             foto_url: fotoUrl,
+            image_url: imageUrl,
           })
           .where(eq(produk.id, id));
         notificationMessage = `Produk "${nama}" berhasil diperbarui.`;
@@ -270,17 +274,28 @@ const totalSemua = productList.length + totalTitipan;
                 {productList.map((p, idx) => {
                   const marginRp = p.harga_jual - p.harga_modal;
                   const marginPct = p.harga_modal > 0 ? Math.round((marginRp / p.harga_modal) * 100) : 0;
+                  const thumbnailSrc = p.image_url || p.foto_url;
                   return (
                     <tr class="product-row hover:bg-surface-container-low/50 transition" data-tipe={p.tipe} data-name={p.nama.toLowerCase()}>
                       <td class="py-3.5 px-4 text-center font-mono text-xs text-outline">{idx + 1}</td>
                       <td class="py-3.5 px-4 font-bold text-primary">
                         <div class="flex items-center gap-3">
-                          {p.foto_url ? (
-                            <img src={p.foto_url} alt={p.nama} class="w-10 h-10 rounded-lg object-cover border border-surface-container shrink-0 bg-white" />
+                          {thumbnailSrc ? (
+                            <>
+                              <img
+                                src={thumbnailSrc}
+                                alt={p.nama}
+                                class="w-10 h-10 rounded-lg object-cover border border-surface-container shrink-0 bg-white"
+                                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                              />
+                              <div class="w-10 h-10 rounded-lg bg-gray-100 border border-surface-container hidden items-center justify-center shrink-0 text-gray-400">
+                                <span class="material-symbols-outlined text-[18px]">inventory_2</span>
+                              </div>
+                            </>
                           ) : (
-                            <div class="w-10 h-10 rounded-lg bg-surface-container-low border border-surface-container flex items-center justify-center shrink-0">
-                              <span class="material-symbols-outlined text-[18px] text-primary/70">
-                                {p.tipe === 'konsinyasi' ? 'handshake' : 'lunch_dining'}
+                            <div class="w-10 h-10 rounded-lg bg-gray-100 border border-surface-container flex items-center justify-center shrink-0 text-gray-400">
+                              <span class="material-symbols-outlined text-[18px]">
+                                {p.tipe === 'konsinyasi' ? 'handshake' : 'inventory_2'}
                               </span>
                             </div>
                           )}
@@ -334,6 +349,7 @@ const totalSemua = productList.length + totalTitipan;
                             data-penitip={p.nama_penitip || ''}
                             data-nohp={p.no_hp_penitip || ''}
                             data-foto={p.foto_url || ''}
+                            data-image={p.image_url || ''}
                           >
                             <span class="material-symbols-outlined text-[16px]">edit</span>
                           </button>
@@ -449,6 +465,11 @@ const totalSemua = productList.length + totalTitipan;
           </div>
 
           <div class="flex flex-col gap-1">
+            <label for="addProdukImageUrl" class="font-label-action text-xs font-bold text-on-surface">URL Gambar:</label>
+            <input class="h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" id="addProdukImageUrl" name="image_url" placeholder="https://images.unsplash.com/..." type="text" />
+          </div>
+
+          <div class="flex flex-col gap-1">
             <label class="font-label-action text-xs font-bold text-on-surface">Nama Produk:</label>
             <input class="h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm" name="nama" placeholder="Contoh: Es Kopi Susu Aren" required type="text" />
           </div>
@@ -523,6 +544,11 @@ const totalSemua = productList.length + totalTitipan;
           </div>
 
           <div class="flex flex-col gap-1">
+            <label for="editProdukImageUrl" class="font-label-action text-xs font-bold text-on-surface">URL Gambar:</label>
+            <input class="h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm focus:outline-none focus:border-primary focus:bg-surface-container-lowest transition" id="editProdukImageUrl" name="image_url" placeholder="https://images.unsplash.com/..." type="text" />
+          </div>
+
+          <div class="flex flex-col gap-1">
             <label class="font-label-action text-xs font-bold text-on-surface">Nama Produk:</label>
             <input class="h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg text-sm font-semibold focus:outline-none focus:border-primary focus:bg-surface-container-lowest transition" id="editProdukNama" name="nama" placeholder="Contoh: Es Kopi Susu Aren" required type="text" />
           </div>
@@ -584,8 +610,29 @@ const totalSemua = productList.length + totalTitipan;
     const editPenitipInput = document.getElementById('editProdukPenitip');
     const editNoHpInput = document.getElementById('editProdukNoHp');
     const editFotoUrlInput = document.getElementById('editProdukFotoUrl');
+    const editImageUrlInput = document.getElementById('editProdukImageUrl');
+    const addImageUrlInput = document.getElementById('addProdukImageUrl');
+    const addFotoPreviewBox = document.getElementById('addFotoPreviewBox');
     const editFotoPreviewBox = document.getElementById('editFotoPreviewBox');
     const btnClearEditFoto = document.getElementById('btnClearEditFoto');
+
+    function renderImagePreview(previewBox, url, clearBtn) {
+      if (!previewBox) return;
+      if (url) {
+        previewBox.innerHTML = '';
+        const previewImg = document.createElement('img');
+        previewImg.src = url;
+        previewImg.className = 'w-full h-full object-cover';
+        previewImg.onerror = () => {
+          previewBox.innerHTML = '<span class="material-symbols-outlined text-outline text-[28px]">broken_image</span>';
+        };
+        previewBox.appendChild(previewImg);
+        clearBtn?.classList.remove('hidden');
+      } else {
+        previewBox.innerHTML = '<span class="material-symbols-outlined text-outline text-[28px]">add_a_photo</span>';
+        clearBtn?.classList.add('hidden');
+      }
+    }
 
     // Helper compress image to base64
     function handleImageUpload(fileInput, hiddenInput, previewBox, clearBtn) {
@@ -611,8 +658,7 @@ const totalSemua = productList.length + totalTitipan;
             ctx.drawImage(img, 0, 0, w, h);
             const dataUrl = canvas.toDataURL('image/webp', 0.75);
             if (hiddenInput) hiddenInput.value = dataUrl;
-            if (previewBox) previewBox.innerHTML = `<img src="${dataUrl}" class="w-full h-full object-cover" />`;
-            if (clearBtn) clearBtn.classList.remove('hidden');
+            renderImagePreview(previewBox, dataUrl, clearBtn);
           };
           img.src = ev.target.result;
         };
@@ -623,7 +669,7 @@ const totalSemua = productList.length + totalTitipan;
     handleImageUpload(
       document.getElementById('addProdukFotoFile'),
       document.getElementById('addProdukFotoUrl'),
-      document.getElementById('addFotoPreviewBox'),
+      addFotoPreviewBox,
       null
     );
     handleImageUpload(
@@ -633,10 +679,18 @@ const totalSemua = productList.length + totalTitipan;
       btnClearEditFoto
     );
 
+    addImageUrlInput?.addEventListener('input', (e) => {
+      renderImagePreview(addFotoPreviewBox, e.target.value.trim(), null);
+    });
+    editImageUrlInput?.addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      renderImagePreview(editFotoPreviewBox, val || editFotoUrlInput?.value || '', btnClearEditFoto);
+    });
+
     btnClearEditFoto?.addEventListener('click', () => {
       if (editFotoUrlInput) editFotoUrlInput.value = '';
-      if (editFotoPreviewBox) editFotoPreviewBox.innerHTML = '<span class="material-symbols-outlined text-outline text-[28px]">add_a_photo</span>';
-      btnClearEditFoto.classList.add('hidden');
+      if (editImageUrlInput) editImageUrlInput.value = '';
+      renderImagePreview(editFotoPreviewBox, '', btnClearEditFoto);
     });
 
     // Handler Tambah Produk Modal
@@ -654,6 +708,7 @@ const totalSemua = productList.length + totalTitipan;
         const penitipVal = btn.getAttribute('data-penitip') || '';
         const noHpVal = btn.getAttribute('data-nohp') || '';
         const fotoVal = btn.getAttribute('data-foto') || '';
+        const imageVal = btn.getAttribute('data-image') || '';
 
         if (editIdInput) editIdInput.value = id;
         if (editNamaInput) editNamaInput.value = nama;
@@ -663,16 +718,9 @@ const totalSemua = productList.length + totalTitipan;
         if (editPenitipInput) editPenitipInput.value = penitipVal;
         if (editNoHpInput) editNoHpInput.value = noHpVal;
         if (editFotoUrlInput) editFotoUrlInput.value = fotoVal;
+        if (editImageUrlInput) editImageUrlInput.value = imageVal;
 
-        if (editFotoPreviewBox) {
-          if (fotoVal) {
-            editFotoPreviewBox.innerHTML = `<img src="${fotoVal}" class="w-full h-full object-cover" />`;
-            btnClearEditFoto?.classList.remove('hidden');
-          } else {
-            editFotoPreviewBox.innerHTML = '<span class="material-symbols-outlined text-outline text-[28px]">add_a_photo</span>';
-            btnClearEditFoto?.classList.add('hidden');
-          }
-        }
+        renderImagePreview(editFotoPreviewBox, imageVal || fotoVal, btnClearEditFoto);
 
         modalEdit?.classList.remove('hidden');
       });

@@ -203,44 +203,6 @@ if (userSessionCookie) {
           </form>
 
         </div>
-
-        <!-- Footer Card: Bantuan Uji Coba Cepat (Demo Pill Selector) -->
-        <div class="bg-surface-container-low px-6 py-4 border-t border-surface-container">
-          <p class="font-label-action text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2 flex items-center justify-between">
-            <span>Akun Uji Coba (Seed Data):</span>
-            <span class="text-[11px] text-primary font-normal">Klik untuk mengisi otomatis</span>
-          </p>
-          <div class="flex flex-wrap gap-2 text-xs">
-            <button
-              type="button"
-              class="btn-demo-pill px-2.5 py-1.5 rounded-lg bg-surface-container-lowest border border-secondary-gold/50 text-on-surface hover:border-secondary-gold hover:text-secondary-gold transition font-medium flex items-center gap-1.5 shadow-2xs"
-              data-username="admin"
-              data-pin="123456"
-            >
-              <span class="w-2 h-2 rounded-full bg-secondary-container"></span>
-              Admin (<code class="font-mono font-bold">admin / 123456</code>)
-            </button>
-            <button
-              type="button"
-              class="btn-demo-pill px-2.5 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-primary hover:text-primary transition font-medium flex items-center gap-1.5 shadow-2xs"
-              data-username="Budi"
-              data-pin="1234"
-            >
-              <span class="w-2 h-2 rounded-full bg-primary"></span>
-              Kasir Budi (<code class="font-mono font-bold">Budi / 1234</code>)
-            </button>
-            <button
-              type="button"
-              class="btn-demo-pill px-2.5 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-primary hover:text-primary transition font-medium flex items-center gap-1.5 shadow-2xs"
-              data-username="Sari"
-              data-pin="5678"
-            >
-              <span class="w-2 h-2 rounded-full bg-primary"></span>
-              Kasir Sari (<code class="font-mono font-bold">Sari / 5678</code>)
-            </button>
-          </div>
-        </div>
-
       </div>
 
       <!-- Copyright & Versi -->
@@ -251,9 +213,8 @@ if (userSessionCookie) {
     </div>
   </main>
 
-  <!-- Client-side Logic (Numpad, Masking, Demo Quick Fill) -->
+  <!-- Client-side Logic (Numpad & Masking) -->
   <script is:inline>
-    const inputUsername = document.getElementById('input-username');
     const inputPin = document.getElementById('input-pin');
 
     // Numpad Touchscreen Handlers (mengisi input PIN)
@@ -290,17 +251,6 @@ if (userSessionCookie) {
         const icon = document.getElementById('icon-eye-pin');
         if (icon) icon.textContent = isPass ? 'visibility_off' : 'visibility';
       }
-    });
-
-    // Demo Pills Autocomplete
-    document.querySelectorAll('.btn-demo-pill').forEach((pill) => {
-      pill.addEventListener('click', () => {
-        const username = pill.getAttribute('data-username') || '';
-        const pin = pill.getAttribute('data-pin') || '';
-        if (inputUsername) inputUsername.value = username;
-        if (inputPin) inputPin.value = pin;
-        inputPin?.focus();
-      });
     });
   </script>
 </Layout>
