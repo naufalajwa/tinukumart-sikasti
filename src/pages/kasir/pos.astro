@@ -1,7 +1,7 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import { createDb } from '@db/index';
-import { shifts, shiftPenjaga, users, produk, konsinyasi } from '@db/schema';
+import { shifts, shiftPenjaga, users, produk, konsinyasi, transactions } from '@db/schema';
 import { eq, and, sql } from 'drizzle-orm';
 
 // 1. Verifikasi Session Kasir
@@ -56,6 +56,8 @@ let cashierUsers: Array<{ id: number; nama: string }> = [];
 let activeAttendants: Array<{ id: number; nama: string }> = [];
 let registeredKonsinyasi: Array<typeof produk.$inferSelect> = [];
 let consignmentItems: Array<typeof konsinyasi.$inferSelect> = [];
+let totalTunaiShift = 0;
+let kasSeharusnya = 0;
 
 if (dbBinding) {
   const db = createDb(dbBinding);
@@ -74,6 +76,15 @@ if (dbBinding) {
       .from(shiftPenjaga)
       .innerJoin(users, eq(shiftPenjaga.user_id, users.id))
       .where(eq(shiftPenjaga.shift_id, openShift.id));
+
+    // Hitung kas_seharusnya = modal_awal + SUM(transactions.total WHERE shift_id = aktif AND metode = 'TUNAI')
+    const cashTx = await db
+      .select({ totalCash: sql<number>`coalesce(sum(${transactions.total}), 0)` })
+      .from(transactions)
+      .where(and(eq(transactions.shift_id, openShift.id), eq(transactions.metode, 'TUNAI')));
+
+    totalTunaiShift = Number(cashTx[0]?.totalCash || 0);
+    kasSeharusnya = openShift.modal_awal + totalTunaiShift;
   }
 
   // Ambil Produk Tinuku yang Aktif
@@ -189,7 +200,7 @@ const orderCode = `TM-${randomOrderNum}`;
             </div>
             <div class="hidden sm:flex flex-col text-left max-w-[180px]">
               <span class="font-label-action text-[12px] font-bold text-primary leading-tight truncate">
-                {activeAttendants.length > 0 ? activeAttendants.map(a => a.nama).join(', ') : userNama}
+                {activeAttendants.length > 0 ? activeAttendants.map(a => a.nama).join(', ') : (activeShift ? 'Belum ada penjaga' : 'Belum Buka Shift')}
               </span>
               <span class="font-body-sm text-[11px] text-on-surface-variant font-medium">
                 {activeShift ? `Shift ${activeShift.shift_ke} Aktif` : 'Belum Buka Shift'}
@@ -533,7 +544,7 @@ const orderCode = `TM-${randomOrderNum}`;
               <span class="font-headline-sm text-[15px] font-bold text-primary">Total Kas Seharusnya:</span>
             </div>
             <span class="font-currency-display text-[20px] font-extrabold text-primary" id="systemCashExpected">
-              Rp {((activeShift?.modal_awal || 100000) + 50000).toLocaleString('id-ID')}
+              Rp {kasSeharusnya.toLocaleString('id-ID')}
             </span>
           </div>
 
@@ -546,12 +557,13 @@ const orderCode = `TM-${randomOrderNum}`;
                 class="w-full h-11 pl-12 pr-4 bg-surface-container-low border border-outline-variant rounded-xl font-label-numeric text-[16px] font-bold text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                 id="physicalCashInput"
                 type="number"
-                value={activeShift?.modal_awal || 100000}
+                min="0"
+                value={kasSeharusnya}
               />
             </div>
             <div class="p-2.5 rounded-lg bg-primary-fixed/40 border border-primary/20 text-primary text-[12px] font-semibold flex items-center justify-between" id="cashDiffBanner">
               <span>Status Kas:</span>
-              <span class="font-bold" id="cashDiffText">Selisih: Rp 0 (Seimbang / Sesuai)</span>
+              <span class="font-bold" id="cashDiffText">Seimbang/Sesuai</span>
             </div>
           </div>
 
@@ -876,9 +888,9 @@ const orderCode = `TM-${randomOrderNum}`;
 
         <div class="p-5 flex flex-col gap-4">
           <div class="p-3 bg-surface-container-low rounded-xl border border-surface-container">
-            <span class="font-body-sm text-[11px] text-outline block">Modal Awal + Estimasi Tunai:</span>
+            <span class="font-body-sm text-[11px] text-outline block">Kas Seharusnya (Modal Awal + Penjualan Tunai):</span>
             <span class="font-headline-sm text-[18px] font-extrabold text-primary" id="closingExpectedCashDisplay">
-              Rp {((activeShift?.modal_awal || 100000) + 150000).toLocaleString('id-ID')}
+              Rp {kasSeharusnya.toLocaleString('id-ID')}
             </span>
           </div>
 
@@ -890,13 +902,15 @@ const orderCode = `TM-${randomOrderNum}`;
                 class="w-full h-11 pl-12 pr-4 bg-surface-container-low border border-outline-variant rounded-xl font-label-numeric text-[18px] font-bold text-on-surface focus:outline-none focus:border-primary"
                 id="closingPhysicalCashInput"
                 type="number"
-                value={activeShift?.modal_awal || 100000}
+                min="0"
+                value={kasSeharusnya}
               />
             </div>
           </div>
 
-          <div class="p-2.5 rounded-lg bg-surface-container border border-surface-container text-[12px] font-semibold text-on-surface" id="closingDiffDisplay">
-            Selisih Kas: Rp 0
+          <div class="p-2.5 rounded-lg bg-primary-fixed/40 border border-primary/20 text-[12px] font-semibold text-primary flex items-center justify-between" id="closingDiffBanner">
+            <span>Status Kas:</span>
+            <span class="font-bold" id="closingDiffDisplay">Seimbang/Sesuai</span>
           </div>
 
           <button
@@ -920,10 +934,11 @@ const orderCode = `TM-${randomOrderNum}`;
   </div>
 
   <!-- CLIENT-SIDE POS CONTROLLER ENGINE -->
-  <script is:inline define:vars={{ activeShiftId: activeShift?.id || 1 }}>
+  <script is:inline define:vars={{ activeShiftId: activeShift?.id || 1, initialKasSeharusnya: kasSeharusnya }}>
     (() => {
-      // 1. STATE KERANJANG (Kosong saat awal masuk POS)
+      // 1. STATE KERANJANG & KAS SEHARUSNYA
       let cart = [];
+      let kasSeharusnya = Number(initialKasSeharusnya || 0);
 
       // DOM Elements
       const cartContainer = document.getElementById('cartItemsContainer');
@@ -1267,6 +1282,13 @@ const orderCode = `TM-${randomOrderNum}`;
           });
           const data = await res.json();
           if (res.ok && data.success) {
+            if (metode === 'TUNAI') {
+              kasSeharusnya += grandTotal;
+              const estEl = document.getElementById('systemCashExpected');
+              const closeEl = document.getElementById('closingExpectedCashDisplay');
+              if (estEl) estEl.textContent = formatRp(kasSeharusnya);
+              if (closeEl) closeEl.textContent = formatRp(kasSeharusnya);
+            }
             closeModal(modalPembayaranTunai);
             closeModal(modalPembayaranQris);
             showToast(`Transaksi #${data.transactionId} Sukses (${metode})! Struk tercetak.`, 'check_circle');
@@ -1298,11 +1320,57 @@ const orderCode = `TM-${randomOrderNum}`;
         submitCheckout('QRIS');
       });
 
+      // Reaktif Hitung Selisih Kas (Estafet & Tutup Shift)
+      const updateCashReconciliation = (inputEl, bannerEl, textEl) => {
+        if (!inputEl || !textEl) return;
+        const kasAktual = Number(inputEl.value || 0);
+        const selisih = kasAktual - kasSeharusnya;
+
+        if (selisih === 0) {
+          textEl.textContent = 'Seimbang/Sesuai';
+          if (bannerEl) {
+            bannerEl.className = 'p-2.5 rounded-lg bg-primary-fixed/40 border border-primary/20 text-primary text-[12px] font-semibold flex items-center justify-between';
+          }
+        } else if (selisih > 0) {
+          textEl.textContent = `Lebih ${formatRp(selisih)}`;
+          if (bannerEl) {
+            bannerEl.className = 'p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-[12px] font-semibold flex items-center justify-between';
+          }
+        } else {
+          textEl.textContent = `Kurang ${formatRp(Math.abs(selisih))}`;
+          if (bannerEl) {
+            bannerEl.className = 'p-2.5 rounded-lg bg-error-container/40 border border-error/30 text-error text-[12px] font-semibold flex items-center justify-between';
+          }
+        }
+      };
+
+      const estafetInput = document.getElementById('physicalCashInput');
+      const estafetBanner = document.getElementById('cashDiffBanner');
+      const estafetText = document.getElementById('cashDiffText');
+      estafetInput?.addEventListener('input', () => updateCashReconciliation(estafetInput, estafetBanner, estafetText));
+
+      const closingInput = document.getElementById('closingPhysicalCashInput');
+      const closingBanner = document.getElementById('closingDiffBanner');
+      const closingText = document.getElementById('closingDiffDisplay');
+      closingInput?.addEventListener('input', () => updateCashReconciliation(closingInput, closingBanner, closingText));
+
       // Modals Trigger
-      document.getElementById('triggerEstafetShiftBtn')?.addEventListener('click', () => openModal(modalEstafet));
+      document.getElementById('triggerEstafetShiftBtn')?.addEventListener('click', () => {
+        const estEl = document.getElementById('systemCashExpected');
+        if (estEl) estEl.textContent = formatRp(kasSeharusnya);
+        if (estafetInput) estafetInput.value = String(kasSeharusnya);
+        updateCashReconciliation(estafetInput, estafetBanner, estafetText);
+        openModal(modalEstafet);
+      });
       document.getElementById('triggerInputTitipanBtn')?.addEventListener('click', () => openModal(modalInputTitipan));
       document.getElementById('triggerReturTitipanBtn')?.addEventListener('click', () => openModal(modalReturTitipan));
-      document.getElementById('triggerTutupBoothBtn')?.addEventListener('click', () => openModal(modalTutupBooth));
+      document.getElementById('triggerTutupBoothBtn')?.addEventListener('click', () => {
+        const closeEl = document.getElementById('closingExpectedCashDisplay');
+        if (closeEl) closeEl.textContent = formatRp(kasSeharusnya);
+        if (closingInput) closingInput.value = String(kasSeharusnya);
+        updateCashReconciliation(closingInput, closingBanner, closingText);
+        openModal(modalTutupBooth);
+      });
 
       // Form Input Titipan (UC03 - Pilih barang terdaftar + jumlah)
       document.getElementById('formInputTitipan')?.addEventListener('submit', async (e) => {

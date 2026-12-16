@@ -166,9 +166,7 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
     // ==========================================
     if (action === 'handover') {
       const shiftId = Number(body.shift_id);
-      const kasSeharusnya = Number(body.kas_seharusnya || 0);
-      const kasAktual = Number(body.kas_aktual || 0);
-      const selisih = kasAktual - kasSeharusnya;
+      const kasAktual = Number(body.kas_aktual ?? 0);
       const nextCrewId = Number(body.next_crew_id || currentUserId);
 
       if (!shiftId) {
@@ -177,6 +175,24 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
           headers: { 'Content-Type': 'application/json' },
         });
       }
+
+      const [curShift] = await db.select().from(shifts).where(eq(shifts.id, shiftId)).limit(1);
+      if (!curShift) {
+        return new Response(JSON.stringify({ error: 'Shift tidak ditemukan.' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Hitung kas_seharusnya = modal_awal + SUM(transactions.total WHERE shift_id = aktif AND metode = 'TUNAI')
+      const cashTx = await db
+        .select({ totalCash: sql<number>`coalesce(sum(${transactions.total}), 0)` })
+        .from(transactions)
+        .where(and(eq(transactions.shift_id, shiftId), eq(transactions.metode, 'TUNAI')));
+
+      const totalCashIn = Number(cashTx[0]?.totalCash || 0);
+      const kasSeharusnya = curShift.modal_awal + totalCashIn;
+      const selisih = kasAktual - kasSeharusnya;
 
       const nowIso = new Date().toISOString();
 
@@ -191,22 +207,19 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
         waktu: nowIso,
       });
 
-      // Tambahkan pengganti ke shift_penjaga jika belum ada
-      if (nextCrewId !== currentUserId) {
-        try {
-          await db.insert(shiftPenjaga).values({
-            shift_id: shiftId,
-            user_id: nextCrewId,
-          });
-        } catch (e) {
-          // ignore duplicate
-        }
-      }
+      // Ganti penjaga aktif shift tersebut ke penjaga baru (hapus relasi lama di shift_penjaga agar tidak menumpuk)
+      await db.delete(shiftPenjaga).where(eq(shiftPenjaga.shift_id, shiftId));
+      await db.insert(shiftPenjaga).values({
+        shift_id: shiftId,
+        user_id: nextCrewId,
+      });
 
       return new Response(
         JSON.stringify({
           success: true,
-          message: 'Estafet shift berhasil dicatat. Selisih kas: Rp ' + selisih.toLocaleString('id-ID'),
+          message: 'Estafet shift berhasil dicatat. Status kas: ' + (selisih === 0 ? 'Seimbang/Sesuai' : selisih > 0 ? `Lebih Rp ${selisih.toLocaleString('id-ID')}` : `Kurang Rp ${Math.abs(selisih).toLocaleString('id-ID')}`),
+          kasSeharusnya,
+          kasAktual,
           selisih,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
