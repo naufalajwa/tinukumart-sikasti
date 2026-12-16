@@ -85,15 +85,23 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
 
     // 2. Simpan Transaction Items dengan Snapshot Harga
     for (const item of items) {
+      const tipeItem = item.tipe_item === 'konsinyasi' ? 'konsinyasi' : 'tinuku';
+      const hargaModal = Math.round(Number(item.harga_modal_snapshot || 0));
+      const hargaSatuan = tipeItem === 'konsinyasi' && hargaModal > 0
+        ? hargaModal + 500
+        : Math.round(Number(item.harga_satuan_snapshot || 0));
+      const qty = Math.max(1, Math.round(Number(item.qty || 1)));
+      const subtotal = hargaSatuan * qty;
+
       await db.insert(transactionItems).values({
         transaction_id: insertedTx.id,
         item_ref_id: Number(item.item_ref_id || 0),
-        tipe_item: item.tipe_item === 'konsinyasi' ? 'konsinyasi' : 'tinuku',
+        tipe_item: tipeItem,
         nama_snapshot: String(item.nama_snapshot || 'Produk'),
-        harga_satuan_snapshot: Math.round(Number(item.harga_satuan_snapshot || 0)),
-        harga_modal_snapshot: Math.round(Number(item.harga_modal_snapshot || 0)),
-        qty: Math.max(1, Math.round(Number(item.qty || 1))),
-        subtotal: Math.round(Number(item.subtotal || 0)),
+        harga_satuan_snapshot: hargaSatuan,
+        harga_modal_snapshot: hargaModal,
+        qty,
+        subtotal,
       });
 
       // Update kuantitas terjual jika konsinyasi

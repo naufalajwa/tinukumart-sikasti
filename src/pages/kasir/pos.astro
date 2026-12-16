@@ -113,7 +113,7 @@ if (dbBinding) {
         id: k.id,
         nama: `${k.nama_produk} (Titipan)`,
         tipe: 'konsinyasi' as const,
-        harga_jual: Math.round(k.harga_awal * 1.2),
+        harga_jual: k.harga_awal + 500,
         harga_modal: k.harga_awal,
         is_active: true,
         stok: k.qty_sisa,
@@ -136,10 +136,10 @@ if (allProducts.length === 0) {
   allProducts = [
     { id: 1, nama: 'Nasi Ayam Geprek Sambal Korek', tipe: 'tinuku', harga_jual: 15000, harga_modal: 10000, is_active: true, stok: 14 },
     { id: 2, nama: 'Es Teh Kampus Jumbo', tipe: 'tinuku', harga_jual: 5000, harga_modal: 2000, is_active: true, stok: 48 },
-    { id: 3, nama: 'Risol Mayo Beef Melt (Titipan)', tipe: 'konsinyasi', harga_jual: 8000, harga_modal: 6500, is_active: true, stok: 6, penitip: 'Kak Sarah' },
+    { id: 3, nama: 'Risol Mayo Beef Melt (Titipan)', tipe: 'konsinyasi', harga_jual: 7000, harga_modal: 6500, is_active: true, stok: 6, penitip: 'Kak Sarah' },
     { id: 4, nama: 'Kopi Susu Gula Aren', tipe: 'tinuku', harga_jual: 12000, harga_modal: 7000, is_active: true, stok: 22 },
     { id: 5, nama: 'Mie Dok-Dok Special Telur', tipe: 'tinuku', harga_jual: 13000, harga_modal: 8000, is_active: true, stok: 11 },
-    { id: 6, nama: 'Keripik Kaca Pedas (Titipan)', tipe: 'konsinyasi', harga_jual: 6000, harga_modal: 4500, is_active: true, stok: 19, penitip: 'BEM FEB' },
+    { id: 6, nama: 'Keripik Kaca Pedas (Titipan)', tipe: 'konsinyasi', harga_jual: 5000, harga_modal: 4500, is_active: true, stok: 19, penitip: 'BEM FEB' },
   ];
 }
 

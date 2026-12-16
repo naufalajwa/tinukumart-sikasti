@@ -27,15 +27,16 @@ if (Astro.request.method === 'POST' && dbBinding) {
     if (action === 'create') {
       const nama = String(formData.get('nama') || '').trim();
       const tipe = String(formData.get('tipe') || 'tinuku') as 'tinuku' | 'konsinyasi';
-      const hargaJual = parseInt(String(formData.get('harga_jual') || '0'), 10);
       const hargaModal = parseInt(String(formData.get('harga_modal') || '0'), 10);
+      const rawHargaJual = parseInt(String(formData.get('harga_jual') || '0'), 10);
+      const hargaJual = tipe === 'konsinyasi' ? hargaModal + 500 : rawHargaJual;
       const namaPenitip = String(formData.get('nama_penitip') || '').trim() || null;
       const noHpPenitip = String(formData.get('no_hp_penitip') || '').trim() || null;
       const imageUrl = String(formData.get('image_url') || '').trim() || null;
       const fotoUrl = String(formData.get('foto_url') || '').trim() || null;
 
-      if (!nama || hargaJual <= 0) {
-        notificationError = 'Nama produk dan harga jual valid wajib diisi.';
+      if (!nama || hargaJual <= 0 || (tipe === 'konsinyasi' && hargaModal <= 0)) {
+        notificationError = 'Nama produk dan harga valid wajib diisi.';
       } else {
         await db.insert(produk).values({
           nama,
@@ -54,15 +55,16 @@ if (Astro.request.method === 'POST' && dbBinding) {
       const id = Number(formData.get('id'));
       const nama = String(formData.get('nama') || '').trim();
       const tipe = String(formData.get('tipe') || 'tinuku') as 'tinuku' | 'konsinyasi';
-      const hargaJual = parseInt(String(formData.get('harga_jual') || '0'), 10);
       const hargaModal = parseInt(String(formData.get('harga_modal') || '0'), 10);
+      const rawHargaJual = parseInt(String(formData.get('harga_jual') || '0'), 10);
+      const hargaJual = tipe === 'konsinyasi' ? hargaModal + 500 : rawHargaJual;
       const namaPenitip = String(formData.get('nama_penitip') || '').trim() || null;
       const noHpPenitip = String(formData.get('no_hp_penitip') || '').trim() || null;
       const imageUrl = String(formData.get('image_url') || '').trim() || null;
       const fotoUrl = String(formData.get('foto_url') || '').trim() || null;
 
-      if (!id || !nama || hargaJual <= 0) {
-        notificationError = 'Data produk tidak lengkap atau harga jual tidak valid.';
+      if (!id || !nama || hargaJual <= 0 || (tipe === 'konsinyasi' && hargaModal <= 0)) {
+        notificationError = 'Data produk tidak lengkap atau harga tidak valid.';
       } else {
         await db
           .update(produk)
@@ -272,7 +274,9 @@ const totalSemua = productList.length + totalTitipan;
               </thead>
               <tbody class="divide-y divide-surface-container" id="productRowsContainer">
                 {productList.map((p, idx) => {
-                  const marginRp = p.harga_jual - p.harga_modal;
+                  const isKonsinyasi = p.tipe === 'konsinyasi';
+                  const effectiveHargaJual = isKonsinyasi ? p.harga_modal + 500 : p.harga_jual;
+                  const marginRp = effectiveHargaJual - p.harga_modal;
                   const marginPct = p.harga_modal > 0 ? Math.round((marginRp / p.harga_modal) * 100) : 0;
                   const thumbnailSrc = p.image_url || p.foto_url;
                   return (
@@ -322,10 +326,16 @@ const totalSemua = productList.length + totalTitipan;
                         Rp {p.harga_modal.toLocaleString('id-ID')}
                       </td>
                       <td class="py-3.5 px-4 text-right font-mono">
-                        <span class="font-bold text-primary">Rp {p.harga_jual.toLocaleString('id-ID')}</span>
-                        <span class="ml-1 text-[11px] text-green-700 font-semibold bg-green-50 px-1 rounded">
-                          +{marginPct}%
-                        </span>
+                        <span class="font-bold text-primary">Rp {effectiveHargaJual.toLocaleString('id-ID')}</span>
+                        {isKonsinyasi ? (
+                          <span class="ml-1 text-[11px] text-secondary-gold font-semibold bg-amber-50 px-1.5 py-0.5 rounded">
+                            +Rp 500
+                          </span>
+                        ) : (
+                          <span class="ml-1 text-[11px] text-green-700 font-semibold bg-green-50 px-1 rounded">
+                            +{marginPct}%
+                          </span>
+                        )}
                       </td>
                       <td class="py-3.5 px-4 text-center">
                         <span class={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
@@ -345,7 +355,7 @@ const totalSemua = productList.length + totalTitipan;
                             data-nama={p.nama}
                             data-tipe={p.tipe}
                             data-modal={p.harga_modal}
-                            data-jual={p.harga_jual}
+                            data-jual={effectiveHargaJual}
                             data-penitip={p.nama_penitip || ''}
                             data-nohp={p.no_hp_penitip || ''}
                             data-foto={p.foto_url || ''}
@@ -403,9 +413,9 @@ const totalSemua = productList.length + totalTitipan;
                       Rp {k.harga_awal.toLocaleString('id-ID')}
                     </td>
                     <td class="py-3.5 px-4 text-right font-mono">
-                      <span class="font-bold text-primary">Rp {Math.round(k.harga_awal * 1.2).toLocaleString('id-ID')}</span>
-                      <span class="ml-1 text-[11px] text-secondary-gold font-semibold bg-amber-50 px-1 rounded">
-                        +20%
+                      <span class="font-bold text-primary">Rp {(k.harga_awal + 500).toLocaleString('id-ID')}</span>
+                      <span class="ml-1 text-[11px] text-secondary-gold font-semibold bg-amber-50 px-1.5 py-0.5 rounded">
+                        +Rp 500
                       </span>
                     </td>
                     <td class="py-3.5 px-4 text-center">
@@ -497,11 +507,12 @@ const totalSemua = productList.length + totalTitipan;
           <div class="grid grid-cols-2 gap-3">
             <div class="flex flex-col gap-1">
               <label class="font-label-action text-xs font-bold text-on-surface">Harga Modal (Rp):</label>
-              <input class="h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg font-mono text-sm font-bold" name="harga_modal" placeholder="8000" required type="number" />
+              <input class="h-10 px-3 bg-surface-container-low border border-outline-variant rounded-lg font-mono text-sm font-bold" id="addProdukModal" name="harga_modal" placeholder="8000" required type="number" />
             </div>
             <div class="flex flex-col gap-1">
               <label class="font-label-action text-xs font-bold text-primary">Harga Jual (Rp):</label>
-              <input class="h-10 px-3 bg-surface-container-low border border-primary rounded-lg font-mono text-sm font-bold text-primary" name="harga_jual" placeholder="12000" required type="number" />
+              <input class="h-10 px-3 bg-surface-container-low border border-primary rounded-lg font-mono text-sm font-bold text-primary" id="addProdukJual" name="harga_jual" placeholder="12000" required type="number" />
+              <span class="hidden text-[11px] text-secondary-gold font-semibold" id="addKonsinyasiFeeNote">Otomatis: Harga Pokok + Rp 500 (Komisi Booth)</span>
             </div>
           </div>
 
@@ -581,6 +592,7 @@ const totalSemua = productList.length + totalTitipan;
             <div class="flex flex-col gap-1">
               <label class="font-label-action text-xs font-bold text-primary">Harga Jual (Rp):</label>
               <input class="h-10 px-3 bg-surface-container-low border border-primary rounded-lg font-mono text-sm font-bold text-primary focus:outline-none focus:border-primary focus:bg-surface-container-lowest transition" id="editProdukJual" name="harga_jual" placeholder="12000" required type="number" />
+              <span class="hidden text-[11px] text-secondary-gold font-semibold" id="editKonsinyasiFeeNote">Otomatis: Harga Pokok + Rp 500 (Komisi Booth)</span>
             </div>
           </div>
 
@@ -721,10 +733,38 @@ const totalSemua = productList.length + totalTitipan;
         if (editImageUrlInput) editImageUrlInput.value = imageVal;
 
         renderImagePreview(editFotoPreviewBox, imageVal || fotoVal, btnClearEditFoto);
+        syncKonsinyasiPrice(editTipeInput, editModalInput, editJualInput, document.getElementById('editKonsinyasiFeeNote'));
 
         modalEdit?.classList.remove('hidden');
       });
     });
+
+    function syncKonsinyasiPrice(tipeEl, modalEl, jualEl, noteEl) {
+      if (!tipeEl || !modalEl || !jualEl) return;
+      const isKonsinyasi = tipeEl.value === 'konsinyasi';
+      if (isKonsinyasi) {
+        const modalVal = parseInt(modalEl.value || '0', 10) || 0;
+        jualEl.value = modalVal > 0 ? String(modalVal + 500) : '';
+        jualEl.readOnly = true;
+        jualEl.classList.add('opacity-80', 'cursor-not-allowed');
+        noteEl?.classList.remove('hidden');
+      } else {
+        jualEl.readOnly = false;
+        jualEl.classList.remove('opacity-80', 'cursor-not-allowed');
+        noteEl?.classList.add('hidden');
+      }
+    }
+
+    const addTipeInput = document.getElementById('addProdukTipe');
+    const addModalInput = document.getElementById('addProdukModal');
+    const addJualInput = document.getElementById('addProdukJual');
+    const addKonsinyasiFeeNote = document.getElementById('addKonsinyasiFeeNote');
+    const editKonsinyasiFeeNote = document.getElementById('editKonsinyasiFeeNote');
+
+    addTipeInput?.addEventListener('change', () => syncKonsinyasiPrice(addTipeInput, addModalInput, addJualInput, addKonsinyasiFeeNote));
+    addModalInput?.addEventListener('input', () => syncKonsinyasiPrice(addTipeInput, addModalInput, addJualInput, addKonsinyasiFeeNote));
+    editTipeInput?.addEventListener('change', () => syncKonsinyasiPrice(editTipeInput, editModalInput, editJualInput, editKonsinyasiFeeNote));
+    editModalInput?.addEventListener('input', () => syncKonsinyasiPrice(editTipeInput, editModalInput, editJualInput, editKonsinyasiFeeNote));
 
     const closeEdit = () => modalEdit?.classList.add('hidden');
     document.getElementById('btnCloseEditModal')?.addEventListener('click', closeEdit);
