@@ -2,7 +2,7 @@
 import Layout from '@/layouts/Layout.astro';
 import { createDb } from '@db/index';
 import { shifts, shiftPenjaga, users, produk, konsinyasi, transactions } from '@db/schema';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
 
 // 1. Verifikasi Session Kasir
 const userRole = Astro.cookies.get('user_role')?.value;
@@ -62,11 +62,12 @@ let kasSeharusnya = 0;
 if (dbBinding) {
   const db = createDb(dbBinding);
 
-  // Ambil Shift Aktif Hari Ini
+  // Ambil Shift OPEN Aktif (utamakan hari ini, atau shift OPEN terbaru)
   const [openShift] = await db
     .select()
     .from(shifts)
-    .where(and(eq(shifts.status, 'OPEN'), eq(shifts.tanggal, todayDate)))
+    .where(eq(shifts.status, 'OPEN'))
+    .orderBy(desc(shifts.id))
     .limit(1);
 
   if (openShift) {
@@ -81,7 +82,7 @@ if (dbBinding) {
     const cashTx = await db
       .select({ totalCash: sql<number>`coalesce(sum(${transactions.total}), 0)` })
       .from(transactions)
-      .where(and(eq(transactions.shift_id, openShift.id), eq(transactions.metode, 'TUNAI')));
+      .where(and(eq(transactions.shift_id, openShift.id), sql`upper(${transactions.metode}) = 'TUNAI'`));
 
     totalTunaiShift = Number(cashTx[0]?.totalCash || 0);
     kasSeharusnya = openShift.modal_awal + totalTunaiShift;
@@ -543,7 +544,11 @@ const orderCode = `TM-${randomOrderNum}`;
               <span class="font-body-sm text-[11px] text-on-surface-variant block font-medium">Akuntabilitas Kas Masuk:</span>
               <span class="font-headline-sm text-[15px] font-bold text-primary">Total Kas Seharusnya:</span>
             </div>
-            <span class="font-currency-display text-[20px] font-extrabold text-primary" id="systemCashExpected">
+            <span
+              class="font-currency-display text-[20px] font-extrabold text-primary"
+              id="systemCashExpected"
+              data-expected={kasSeharusnya}
+            >
               Rp {kasSeharusnya.toLocaleString('id-ID')}
             </span>
           </div>
@@ -563,7 +568,7 @@ const orderCode = `TM-${randomOrderNum}`;
             </div>
             <div class="p-2.5 rounded-lg bg-primary-fixed/40 border border-primary/20 text-primary text-[12px] font-semibold flex items-center justify-between" id="cashDiffBanner">
               <span>Status Kas:</span>
-              <span class="font-bold" id="cashDiffText">Seimbang/Sesuai</span>
+              <span class="font-bold" id="cashDiffText">Selisih: Rp 0 (Seimbang / Sesuai)</span>
             </div>
           </div>
 
@@ -934,10 +939,11 @@ const orderCode = `TM-${randomOrderNum}`;
   </div>
 
   <!-- CLIENT-SIDE POS CONTROLLER ENGINE -->
-  <script is:inline define:vars={{ activeShiftId: activeShift?.id || 1, initialKasSeharusnya: kasSeharusnya }}>
+  <script is:inline define:vars={{ initialShiftId: activeShift?.id || null, initialKasSeharusnya: kasSeharusnya }}>
     (() => {
-      // 1. STATE KERANJANG & KAS SEHARUSNYA
+      // 1. STATE KERANJANG, SHIFT AKTIF & KAS SEHARUSNYA
       let cart = [];
+      let activeShiftId = initialShiftId;
       let kasSeharusnya = Number(initialKasSeharusnya || 0);
 
       // DOM Elements
@@ -1254,12 +1260,45 @@ const orderCode = `TM-${randomOrderNum}`;
       };
       document.getElementById('triggerPayQrisBtn')?.addEventListener('click', triggerQris);
 
+      // Fetch ulang data shift OPEN & kas_seharusnya terbaru dari D1
+      const syncActiveShiftFromServer = async () => {
+        try {
+          const res = await fetch('/api/shift');
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (data.hasOpenShift && data.shift_id) {
+            activeShiftId = data.shift_id;
+            kasSeharusnya = Number(data.kas_seharusnya || 0);
+            const estEl = document.getElementById('systemCashExpected');
+            const closeEl = document.getElementById('closingExpectedCashDisplay');
+            if (estEl) {
+              estEl.textContent = formatRp(kasSeharusnya);
+              estEl.setAttribute('data-expected', String(kasSeharusnya));
+            }
+            if (closeEl) closeEl.textContent = formatRp(kasSeharusnya);
+          } else {
+            activeShiftId = null;
+          }
+          return data;
+        } catch (e) {
+          return null;
+        }
+      };
+
       // PROSES CHECKOUT TRANSAKSI (SIMPAN KE DB)
       const submitCheckout = async (metode, cashDiterima = 0) => {
+        if (!activeShiftId) {
+          await syncActiveShiftFromServer();
+        }
+        if (!activeShiftId) {
+          showToast('Shift belum dibuka! Silakan buka shift terlebih dahulu.', 'error');
+          return;
+        }
+
         const { grandTotal } = getCartTotals();
         const payload = {
           shift_id: activeShiftId,
-          metode,
+          metode: String(metode).toUpperCase(),
           total: grandTotal,
           cash_diterima: metode === 'TUNAI' ? cashDiterima : 0,
           kembalian: metode === 'TUNAI' ? Math.max(0, cashDiterima - grandTotal) : 0,
@@ -1282,13 +1321,7 @@ const orderCode = `TM-${randomOrderNum}`;
           });
           const data = await res.json();
           if (res.ok && data.success) {
-            if (metode === 'TUNAI') {
-              kasSeharusnya += grandTotal;
-              const estEl = document.getElementById('systemCashExpected');
-              const closeEl = document.getElementById('closingExpectedCashDisplay');
-              if (estEl) estEl.textContent = formatRp(kasSeharusnya);
-              if (closeEl) closeEl.textContent = formatRp(kasSeharusnya);
-            }
+            await syncActiveShiftFromServer();
             closeModal(modalPembayaranTunai);
             closeModal(modalPembayaranQris);
             showToast(`Transaksi #${data.transactionId} Sukses (${metode})! Struk tercetak.`, 'check_circle');
@@ -1324,20 +1357,20 @@ const orderCode = `TM-${randomOrderNum}`;
       const updateCashReconciliation = (inputEl, bannerEl, textEl) => {
         if (!inputEl || !textEl) return;
         const kasAktual = Number(inputEl.value || 0);
-        const selisih = kasAktual - kasSeharusnya;
+        const selisih = kasAktual - Number(kasSeharusnya);
 
         if (selisih === 0) {
-          textEl.textContent = 'Seimbang/Sesuai';
+          textEl.textContent = 'Selisih: Rp 0 (Seimbang / Sesuai)';
           if (bannerEl) {
             bannerEl.className = 'p-2.5 rounded-lg bg-primary-fixed/40 border border-primary/20 text-primary text-[12px] font-semibold flex items-center justify-between';
           }
         } else if (selisih > 0) {
-          textEl.textContent = `Lebih ${formatRp(selisih)}`;
+          textEl.textContent = `Selisih: +${formatRp(selisih)} (Kelebihan)`;
           if (bannerEl) {
             bannerEl.className = 'p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-[12px] font-semibold flex items-center justify-between';
           }
         } else {
-          textEl.textContent = `Kurang ${formatRp(Math.abs(selisih))}`;
+          textEl.textContent = `Selisih: -${formatRp(Math.abs(selisih))} (Kekurangan)`;
           if (bannerEl) {
             bannerEl.className = 'p-2.5 rounded-lg bg-error-container/40 border border-error/30 text-error text-[12px] font-semibold flex items-center justify-between';
           }
@@ -1354,8 +1387,9 @@ const orderCode = `TM-${randomOrderNum}`;
       const closingText = document.getElementById('closingDiffDisplay');
       closingInput?.addEventListener('input', () => updateCashReconciliation(closingInput, closingBanner, closingText));
 
-      // Modals Trigger
-      document.getElementById('triggerEstafetShiftBtn')?.addEventListener('click', () => {
+      // Modals Trigger (fetch ulang kas_seharusnya terbaru dari DB saat modal dibuka)
+      document.getElementById('triggerEstafetShiftBtn')?.addEventListener('click', async () => {
+        await syncActiveShiftFromServer();
         const estEl = document.getElementById('systemCashExpected');
         if (estEl) estEl.textContent = formatRp(kasSeharusnya);
         if (estafetInput) estafetInput.value = String(kasSeharusnya);
@@ -1364,7 +1398,8 @@ const orderCode = `TM-${randomOrderNum}`;
       });
       document.getElementById('triggerInputTitipanBtn')?.addEventListener('click', () => openModal(modalInputTitipan));
       document.getElementById('triggerReturTitipanBtn')?.addEventListener('click', () => openModal(modalReturTitipan));
-      document.getElementById('triggerTutupBoothBtn')?.addEventListener('click', () => {
+      document.getElementById('triggerTutupBoothBtn')?.addEventListener('click', async () => {
+        await syncActiveShiftFromServer();
         const closeEl = document.getElementById('closingExpectedCashDisplay');
         if (closeEl) closeEl.textContent = formatRp(kasSeharusnya);
         if (closingInput) closingInput.value = String(kasSeharusnya);
@@ -1412,6 +1447,7 @@ const orderCode = `TM-${randomOrderNum}`;
       // Estafet Shift Handover (UC05)
       document.getElementById('btnSubmitShiftHandover')?.addEventListener('click', async () => {
         const kasAktual = Number(document.getElementById('physicalCashInput')?.value || 0);
+        const selisih = kasAktual - Number(kasSeharusnya);
         const nextCrewRadio = document.querySelector('input[name="shiftNextCrew"]:checked');
         const nextCrewId = nextCrewRadio ? nextCrewRadio.value : null;
 
@@ -1422,7 +1458,9 @@ const orderCode = `TM-${randomOrderNum}`;
             body: JSON.stringify({
               action: 'handover',
               shift_id: activeShiftId,
+              kas_seharusnya: kasSeharusnya,
               kas_aktual: kasAktual,
+              selisih,
               next_crew_id: nextCrewId,
             }),
           });
@@ -1472,6 +1510,7 @@ const orderCode = `TM-${randomOrderNum}`;
       // Tutup Shift (UC07)
       document.getElementById('btnConfirmTutupShift')?.addEventListener('click', async () => {
         const kasAktual = Number(document.getElementById('closingPhysicalCashInput')?.value || 0);
+        const selisih = kasAktual - Number(kasSeharusnya);
 
         try {
           const res = await fetch('/api/shift', {
@@ -1480,7 +1519,9 @@ const orderCode = `TM-${randomOrderNum}`;
             body: JSON.stringify({
               action: 'close',
               shift_id: activeShiftId,
+              kas_seharusnya: kasSeharusnya,
               kas_aktual: kasAktual,
+              selisih,
             }),
           });
           const data = await res.json();

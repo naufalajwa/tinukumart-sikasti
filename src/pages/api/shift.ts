@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { createDb } from '@db/index';
-import { shifts, shiftPenjaga, shiftHandovers, transactions } from '@db/schema';
-import { eq, and, sql } from 'drizzle-orm';
+import { shifts, shiftPenjaga, shiftHandovers, transactions, users } from '@db/schema';
+import { eq, and, desc, sql } from 'drizzle-orm';
 
 function getTodayDateStr(): string {
   const formatter = new Intl.DateTimeFormat('en-CA', {
@@ -12,6 +12,78 @@ function getTodayDateStr(): string {
   });
   return formatter.format(new Date());
 }
+
+/**
+ * GET /api/shift
+ * Mengambil data shift OPEN aktif beserta perhitungan kas_seharusnya terbaru dari D1.
+ */
+export const GET: APIRoute = async ({ locals, cookies }) => {
+  try {
+    const userRole = cookies.get('user_role')?.value;
+    if (!userRole || (userRole !== 'kasir' && userRole !== 'admin')) {
+      return new Response(JSON.stringify({ error: 'Akses tidak diizinkan.' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const dbBinding = locals?.runtime?.env?.DB;
+    if (!dbBinding) {
+      return new Response(JSON.stringify({ error: 'Koneksi database D1 tidak tersedia.' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const db = createDb(dbBinding);
+    const [openShift] = await db
+      .select()
+      .from(shifts)
+      .where(eq(shifts.status, 'OPEN'))
+      .orderBy(desc(shifts.id))
+      .limit(1);
+
+    if (!openShift) {
+      return new Response(JSON.stringify({ hasOpenShift: false, shift_id: null, kas_seharusnya: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const cashTx = await db
+      .select({ totalCash: sql<number>`coalesce(sum(${transactions.total}), 0)` })
+      .from(transactions)
+      .where(and(eq(transactions.shift_id, openShift.id), sql`upper(${transactions.metode}) = 'TUNAI'`));
+
+    const totalTunai = Number(cashTx[0]?.totalCash || 0);
+    const kasSeharusnya = openShift.modal_awal + totalTunai;
+
+    const attendants = await db
+      .select({ id: users.id, nama: users.nama })
+      .from(shiftPenjaga)
+      .innerJoin(users, eq(shiftPenjaga.user_id, users.id))
+      .where(eq(shiftPenjaga.shift_id, openShift.id));
+
+    return new Response(
+      JSON.stringify({
+        hasOpenShift: true,
+        shift_id: openShift.id,
+        shift_ke: openShift.shift_ke,
+        tanggal: openShift.tanggal,
+        modal_awal: openShift.modal_awal,
+        total_tunai: totalTunai,
+        kas_seharusnya: kasSeharusnya,
+        attendants,
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  } catch (error: any) {
+    return new Response(JSON.stringify({ error: 'Gagal mengambil data shift.', detail: error?.message }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+};
 
 /**
  * POST /api/shift
@@ -188,7 +260,7 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
       const cashTx = await db
         .select({ totalCash: sql<number>`coalesce(sum(${transactions.total}), 0)` })
         .from(transactions)
-        .where(and(eq(transactions.shift_id, shiftId), eq(transactions.metode, 'TUNAI')));
+        .where(and(eq(transactions.shift_id, shiftId), sql`upper(${transactions.metode}) = 'TUNAI'`));
 
       const totalCashIn = Number(cashTx[0]?.totalCash || 0);
       const kasSeharusnya = curShift.modal_awal + totalCashIn;
@@ -218,7 +290,12 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
         JSON.stringify({
           success: true,
           message: 'Estafet shift berhasil dicatat. Status kas: ' + (selisih === 0 ? 'Seimbang/Sesuai' : selisih > 0 ? `Lebih Rp ${selisih.toLocaleString('id-ID')}` : `Kurang Rp ${Math.abs(selisih).toLocaleString('id-ID')}`),
+          shift_id: shiftId,
+          modal_awal: curShift.modal_awal,
+          total_tunai: totalCashIn,
+          kas_seharusnya: kasSeharusnya,
           kasSeharusnya,
+          kas_aktual: kasAktual,
           kasAktual,
           selisih,
         }),
@@ -253,7 +330,7 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
       const cashTx = await db
         .select({ totalCash: sql<number>`coalesce(sum(${transactions.total}), 0)` })
         .from(transactions)
-        .where(and(eq(transactions.shift_id, shiftId), eq(transactions.metode, 'TUNAI')));
+        .where(and(eq(transactions.shift_id, shiftId), sql`upper(${transactions.metode}) = 'TUNAI'`));
 
       const totalCashIn = Number(cashTx[0]?.totalCash || 0);
       const kasSeharusnya = curShift.modal_awal + totalCashIn;
@@ -281,7 +358,12 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
         JSON.stringify({
           success: true,
           message: `Shift #${shiftId} resmi ditutup. Status kas: ${selisih === 0 ? 'Sesuai/Balance' : 'Selisih Rp ' + selisih.toLocaleString('id-ID')}`,
+          shift_id: shiftId,
+          modal_awal: curShift.modal_awal,
+          total_tunai: totalCashIn,
+          kas_seharusnya: kasSeharusnya,
           kasSeharusnya,
+          kas_aktual: kasAktual,
           kasAktual,
           selisih,
           redirect: '/kasir/dashboard',

@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { createDb } from '@db/index';
-import { transactions, transactionItems, produk, konsinyasi } from '@db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { transactions, transactionItems, produk, konsinyasi, shifts } from '@db/schema';
+import { eq, and, sql } from 'drizzle-orm';
 
 /**
  * POST /api/transaksi
@@ -52,8 +52,31 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     }
 
     const db = createDb(dbBinding);
+    const shiftIdNum = Number(shift_id);
+    if (!shiftIdNum || isNaN(shiftIdNum)) {
+      return new Response(JSON.stringify({ error: 'Shift ID tidak valid.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Validasi shift_id harus ada dan benar-benar berstatus OPEN
+    const [openShift] = await db
+      .select()
+      .from(shifts)
+      .where(and(eq(shifts.id, shiftIdNum), eq(shifts.status, 'OPEN')))
+      .limit(1);
+
+    if (!openShift) {
+      return new Response(JSON.stringify({ error: 'Shift tidak ditemukan atau sudah ditutup (CLOSED). Silakan buka shift terlebih dahulu.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     const totalNum = Math.round(Number(total));
-    const metodeValid = metode === 'QRIS' ? 'QRIS' : 'TUNAI';
+    const metodeUpper = String(metode).trim().toUpperCase();
+    const metodeValid = metodeUpper === 'QRIS' ? 'QRIS' : 'TUNAI';
     const cashDiterimaNum = metodeValid === 'TUNAI'
       ? Math.round(Number(cash_diterima ?? 0))
       : totalNum;
@@ -74,7 +97,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     const [insertedTx] = await db
       .insert(transactions)
       .values({
-        shift_id: Number(shift_id),
+        shift_id: shiftIdNum,
         metode: metodeValid,
         total: totalNum,
         cash_diterima: cashDiterimaNum,
